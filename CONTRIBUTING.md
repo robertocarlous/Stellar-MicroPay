@@ -11,6 +11,7 @@ Stellar MicroPay is an open-source project and every contribution matters, wheth
 - [Code of Conduct](#code-of-conduct)
 - [How to Fork & Set Up](#how-to-fork--set-up)
 - [Running the Project Locally](#running-the-project-locally)
+- [Smart Contract Development](#-smart-contract-development)
 - [Making Changes](#making-changes)
 - [Submitting a Pull Request](#submitting-a-pull-request)
 - [Issue Templates](#issue-templates)
@@ -88,6 +89,107 @@ cargo install --locked stellar-cli
 cd contracts/stellar-micropay-contract
 cargo build --target wasm32-unknown-unknown --release
 ```
+
+---
+
+## 🔧 Smart Contract Development
+
+The Soroban smart contract lives in `contracts/stellar-micropay-contract/`. This section walks through the full build → test → deploy cycle.
+
+### Prerequisites
+
+```bash
+# Install Rust (skip if already installed)
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+
+# Add the WASM compilation target
+rustup target add wasm32-unknown-unknown
+
+# Install the Stellar CLI
+cargo install --locked stellar-cli
+```
+
+### Build
+
+From the repository root or `contracts/stellar-micropay-contract/`:
+
+```bash
+cargo build --target wasm32-unknown-unknown --release
+```
+
+The compiled WASM is placed at `target/wasm32-unknown-unknown/release/stellar_micropay_contract.wasm`.
+
+> **Tip:** `Cargo.lock` is committed on purpose. Avoid running `cargo update` unless you know what you're doing — re-resolving Soroban SDK dependencies can introduce build breakage.
+
+### Test
+
+```bash
+cargo test
+```
+
+This runs the Rust unit tests that exercise contract logic locally (no network required).
+
+### Deploy to Testnet
+
+```bash
+# Generate a key pair (one-time)
+stellar keys generate --global alice --network testnet
+
+# Fund the account via Friendbot
+stellar keys fund alice --network testnet
+
+# Deploy the contract
+stellar contract deploy \
+  --wasm target/wasm32-unknown-unknown/release/stellar_micropay_contract.wasm \
+  --source alice \
+  --network testnet
+```
+
+The command prints a **Contract ID** — save it for subsequent invocations.
+
+### Invoke Contract Functions
+
+```bash
+# Initialize
+stellar contract invoke \
+  --id <CONTRACT_ID> \
+  --source alice \
+  --network testnet \
+  -- initialize \
+  --admin <ADMIN_PUBLIC_KEY>
+
+# Send a tip
+stellar contract invoke \
+  --id <CONTRACT_ID> \
+  --source alice \
+  --network testnet \
+  -- send_tip \
+  --token_address CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC \
+  --from <SENDER_ADDRESS> \
+  --to <RECIPIENT_ADDRESS> \
+  --amount 1000000
+
+# Query a tip total
+stellar contract invoke \
+  --id <CONTRACT_ID> \
+  --network testnet \
+  -- get_tip_total \
+  --recipient <RECIPIENT_ADDRESS>
+```
+
+### Upgrading a Deployed Contract
+
+Soroban contracts are upgraded in place (same contract ID, new WASM). See the **Upgrades and Storage Migration** section in [`contracts/stellar-micropay-contract/README.md`](contracts/stellar-micropay-contract/README.md) for the full procedure including schema migration.
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `error[E0463]: can't find crate for 'core'` | Missing WASM target — run `rustup target add wasm32-unknown-unknown`. |
+| `error[E0512]: cannot transmute between types of different sizes` | Dependency drift — restore the lockfile: `git checkout Cargo.lock`. |
+| Build errors in `src/lib.rs` | Check `git blame` — most are incomplete merge resolutions, not logic bugs. |
+
+For the complete function reference and storage migration docs, see [`contracts/stellar-micropay-contract/README.md`](contracts/stellar-micropay-contract/README.md).
 
 ---
 
